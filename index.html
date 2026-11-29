@@ -377,7 +377,7 @@ button{font-family:inherit;color:inherit}
 #player-controls-bar{
   display:flex;flex-wrap:wrap;gap:14px;padding:16px clamp(16px,4vw,40px) 20px;align-items:flex-end;
 }
-.ctrl-group{display:flex;flex-direction:column;gap:6px;flex:1 1 160px;min-width:140px;max-width:280px}
+.ctrl-group{display:flex;flex-direction:column;gap:6px;flex:1 1 160px;min-width:140px}
 .ctrl-label{font-size:.7rem;font-weight:600;color:var(--muted-foreground);text-transform:uppercase;letter-spacing:.06em}
 .ctrl-select{
   height:38px;background:var(--primary-deep);border:1px solid var(--border);border-radius:var(--radius-sm);
@@ -388,7 +388,13 @@ button{font-family:inherit;color:inherit}
 }
 .ctrl-select:focus{border-color:var(--primary)}
 .ctrl-select:hover{background:#2f6570}
-.player-hint{font-size:.78rem;color:var(--muted-foreground);display:flex;align-items:center;gap:8px;flex:2 1 220px;padding-bottom:9px}
+/* Hint always occupies its own full row BELOW the dropdowns */
+.player-hint{
+  flex:1 0 100%;width:100%;
+  font-size:.78rem;color:var(--muted-foreground);
+  display:flex;align-items:center;gap:8px;
+  padding-top:2px;
+}
 .player-hint i{color:var(--primary)}
 
 /* ── Apps (kept hidden — no nav entry) ─────────────────────── */
@@ -1085,14 +1091,42 @@ $('player-close').addEventListener('click', () => {
 const searchInput = $('searchInput'), searchSuggestions = $('searchSuggestions'), searchClear = $('search-clear');
 let searchDebounce = null, kbIndex = -1;
 
-/* Expand search to full header width while focused */
-searchInput.addEventListener('focus', () => $('gtv-header').classList.add('search-active'));
+/* Expand search to full header width while focused.
+   Push a history entry so Android's back button collapses it instead of leaving the page. */
+let searchHistoryOpen = false;
+
+searchInput.addEventListener('focus', () => {
+  $('gtv-header').classList.add('search-active');
+  if (!searchHistoryOpen) {
+    history.pushState({ tfSearch: true }, '');
+    searchHistoryOpen = true;
+  }
+});
+
+function collapseSearch() {
+  $('gtv-header').classList.remove('search-active');
+  hideSuggestions();
+  searchInput.blur();
+}
+
 searchInput.addEventListener('blur', () => setTimeout(() => {
   // keep expanded if focus moved to the clear button or a suggestion
   if (!document.activeElement || !document.activeElement.closest('#search-wrap')) {
     $('gtv-header').classList.remove('search-active');
+    // consume the history entry so back doesn't need two presses later
+    if (searchHistoryOpen) {
+      searchHistoryOpen = false;
+      history.back();
+    }
   }
 }, 120));
+
+window.addEventListener('popstate', () => {
+  if (searchHistoryOpen) {
+    searchHistoryOpen = false;
+    collapseSearch();
+  }
+});
 
 document.addEventListener('keydown', e => {
   if (e.key === '/' && document.activeElement !== searchInput && !e.target.closest('input,select,textarea')) {
