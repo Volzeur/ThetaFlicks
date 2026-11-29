@@ -1129,19 +1129,28 @@ window.addEventListener('popstate', () => {
 });
 
 /* If the on-screen keyboard disappears (Android back / keyboard dismiss button),
-   drop focus so the search bar collapses too. */
+   drop focus so the search bar collapses too.
+   Uses visualViewport + VirtualKeyboard API + a layout-viewport polling fallback,
+   because some Android WebViews never fire viewport resize events. */
 (function () {
-  const vv = window.visualViewport;
-  if (!vv) return;
-  let kbVisible = false, kbTimer = null;
-  const isKeyboardOpen = () =>
-    document.activeElement === searchInput &&
-    window.innerHeight - vv.height > 120; // keyboard eats a big chunk of the viewport
+  let kbVisible = false;
+  const focused = () => document.activeElement === searchInput;
+
+  // How much vertical space the keyboard is currently taking.
+  const kbGap = () => {
+    const vv = window.visualViewport;
+    const layoutH = document.documentElement.clientHeight; // shrinks with adjustResize WebViews
+    const visualH = vv ? vv.height : window.innerHeight;
+    return Math.max(
+      window.innerHeight - visualH,   // keyboard overlays the visual viewport
+      layoutH - visualH,              // layout resized but innerHeight didn't
+      window.innerHeight - layoutH    // WebView resized the layout viewport itself
+    );
+  };
 
   const check = () => {
-    if (document.activeElement !== searchInput) { kbVisible = false; return; }
-    const open = isKeyboardOpen();
-    if (open) { kbVisible = true; return; }
+    if (!focused()) { kbVisible = false; return; }
+    if (kbGap() > 120) { kbVisible = true; return; }
     if (kbVisible) {
       // keyboard was open, now it's gone -> blur (collapses bar + consumes history entry)
       kbVisible = false;
@@ -1149,11 +1158,29 @@ window.addEventListener('popstate', () => {
     }
   };
 
-  vv.addEventListener('resize', () => {
-    clearTimeout(kbTimer);
-    // debounce: viewport animates while the keyboard slides up/down
-    kbTimer = setTimeout(check, 150);
-  });
+  // 1) Event-driven path (works in normal browsers)
+  if (window.visualViewport) {
+    visualViewport.addEventListener('resize', check);
+    visualViewport.addEventListener('scroll', check);
+  }
+  window.addEventListener('resize', check);
+
+  // 2) VirtualKeyboard API where available (Chrome/WebView 94+)
+  if ('virtualKeyboard' in navigator) {
+    try {
+      navigator.virtualKeyboard.overlaysContent = true;
+      navigator.virtualKeyboard.addEventListener('geometrychange', () => {
+        const h = navigator.virtualKeyboard.boundingRect?.height || 0;
+        if (!focused()) { kbVisible = false; return; }
+        if (h > 120) kbVisible = true;
+        else if (kbVisible) { kbVisible = false; searchInput.blur(); }
+      });
+    } catch (_) {}
+  }
+
+  // 3) Polling fallback — only runs while the input is focused, so it's cheap.
+  //    Catches WebViews that swallow every viewport event.
+  setInterval(check, 300);
 })();
 
 document.addEventListener('keydown', e => {
