@@ -1128,6 +1128,34 @@ window.addEventListener('popstate', () => {
   }
 });
 
+/* If the on-screen keyboard disappears (Android back / keyboard dismiss button),
+   drop focus so the search bar collapses too. */
+(function () {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  let kbVisible = false, kbTimer = null;
+  const isKeyboardOpen = () =>
+    document.activeElement === searchInput &&
+    window.innerHeight - vv.height > 120; // keyboard eats a big chunk of the viewport
+
+  const check = () => {
+    if (document.activeElement !== searchInput) { kbVisible = false; return; }
+    const open = isKeyboardOpen();
+    if (open) { kbVisible = true; return; }
+    if (kbVisible) {
+      // keyboard was open, now it's gone -> blur (collapses bar + consumes history entry)
+      kbVisible = false;
+      searchInput.blur();
+    }
+  };
+
+  vv.addEventListener('resize', () => {
+    clearTimeout(kbTimer);
+    // debounce: viewport animates while the keyboard slides up/down
+    kbTimer = setTimeout(check, 150);
+  });
+})();
+
 document.addEventListener('keydown', e => {
   if (e.key === '/' && document.activeElement !== searchInput && !e.target.closest('input,select,textarea')) {
     e.preventDefault(); searchInput.focus();
