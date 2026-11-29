@@ -110,9 +110,19 @@ button{font-family:inherit;color:inherit}
   display:flex;align-items:center;gap:12px;padding:0 clamp(16px,4vw,40px);
   background:var(--background);border-bottom:1px solid var(--border);
 }
-.logo{display:flex;align-items:center;flex-shrink:0;cursor:pointer}
+.logo{
+  display:flex;align-items:center;flex-shrink:0;cursor:pointer;
+  max-width:200px;overflow:hidden;
+  transition:max-width .3s var(--ease),opacity .25s ease;
+}
 .logo img{height:28px;width:auto;display:block}
-#search-wrap{flex:1;max-width:560px;margin-left:auto;position:relative;display:flex;align-items:center}
+/* Search takes the full header width while focused */
+#gtv-header.search-active .logo{max-width:0;opacity:0;pointer-events:none}
+#search-wrap{
+  flex:1;max-width:560px;margin-left:auto;position:relative;display:flex;align-items:center;
+  transition:max-width .3s var(--ease);
+}
+#gtv-header.search-active #search-wrap{max-width:none}
 #search-wrap>.fa-magnifying-glass{
   position:absolute;left:13px;font-size:.85rem;color:var(--muted-foreground);pointer-events:none;transition:color .15s;
 }
@@ -1075,6 +1085,15 @@ $('player-close').addEventListener('click', () => {
 const searchInput = $('searchInput'), searchSuggestions = $('searchSuggestions'), searchClear = $('search-clear');
 let searchDebounce = null, kbIndex = -1;
 
+/* Expand search to full header width while focused */
+searchInput.addEventListener('focus', () => $('gtv-header').classList.add('search-active'));
+searchInput.addEventListener('blur', () => setTimeout(() => {
+  // keep expanded if focus moved to the clear button or a suggestion
+  if (!document.activeElement || !document.activeElement.closest('#search-wrap')) {
+    $('gtv-header').classList.remove('search-active');
+  }
+}, 120));
+
 document.addEventListener('keydown', e => {
   if (e.key === '/' && document.activeElement !== searchInput && !e.target.closest('input,select,textarea')) {
     e.preventDefault(); searchInput.focus();
@@ -1083,6 +1102,7 @@ document.addEventListener('keydown', e => {
     if ($('overview-overlay').classList.contains('open')) closeOverviewModal();
     else if (isTheater) setTheater(false);
     else if (searchSuggestions.classList.contains('open')) hideSuggestions();
+    else if (document.activeElement === searchInput) searchInput.blur();
   }
 });
 
